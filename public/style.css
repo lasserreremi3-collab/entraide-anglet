@@ -208,3 +208,5 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{background:#ffffffd
 /* Tirage au sort : un cadre par gagnant */
 .gagnant{display:grid;gap:12px 14px;border:1px solid var(--trait);border-radius:20px;background:rgba(255,255,255,.6);padding:14px 16px 16px;margin:0 0 14px}.gagnant>b{color:var(--fr2)}@media(min-width:861px){.gagnant{grid-template-columns:2fr 1fr 1.4fr;align-items:end}.gagnant>b{grid-column:1/-1}}
 .bon b.nomb{font-size:1rem}
+/* Tirer vers le bas pour actualiser (appli installée sur iPhone) */
+#tirer{position:fixed;z-index:60;left:50%;top:env(safe-area-inset-top);transform:translate(-50%,-70px);opacity:0;pointer-events:none;display:flex;gap:10px;align-items:center;padding:10px 18px;border-radius:99px;background:var(--fonce,#2f2866);color:#fff;font-size:.95rem;white-space:nowrap;box-shadow:0 8px 24px rgba(36,31,74,.3)}#tirer span{font-size:1.3rem;line-height:1;display:inline-block}#tirer.retour{transition:transform .2s,opacity .2s}#tirer.tourne span{animation:tirer .8s linear infinite}@keyframes tirer{to{rotate:360deg}}@media(prefers-reduced-motion:reduce){#tirer.tourne span{animation:none}}@media print{#tirer{display:none}}

@@ -100,6 +100,28 @@ async function imprimerPdf(titre, f, o) { // iPhone et iPad : l'impression passe
   } catch (e) { console.error(e); fermer(); toast("Le document n'a pas pu être préparé. Vérifiez la connexion."); }
 }
 
+/* ---------- Tirer vers le bas pour actualiser ----------
+   Sur iPhone, une appli posée sur l'écran d'accueil n'a pas ce geste. Ailleurs, le navigateur le propose déjà.
+   Jamais pendant une vente, dans une fenêtre ouverte ou avec un message en cours d'écriture : on perdrait la saisie. */
+if (navigator.standalone) { let y0 = null, x0 = 0, d = 0; const SEUIL = 90, rond = el("div", { id: "tirer", role: "status" }, el("span", { "aria-hidden": "true" }, "↻"), el("b", {})); document.body.append(rond);
+  const pose = v => { d = v; rond.style.transform = `translate(-50%, ${Math.min(v, 120) * .75 - 70}px)`; rond.style.opacity = Math.min(1, v / 60); rond.firstChild.style.transform = `rotate(${v * 3}deg)`; rond.lastChild.textContent = v >= SEUIL ? "Relâchez pour actualiser" : "Tirez pour actualiser"; }, fin = () => { y0 = null; rond.classList.add("retour"); pose(0); };
+  const libre = t => { if (window.scrollY > 0 || route().v === "encaisser" || $("modal-root").firstChild || document.body.classList.contains("menu") || [...document.querySelectorAll(".view textarea,.view .pad")].some(x => x.value !== "")) return false; for (let n = t; n && n !== document.body; n = n.parentElement) if (n.scrollTop > 0) return false; return !t.closest("input,select,canvas"); };
+  document.addEventListener("touchstart", e => { y0 = e.touches.length === 1 && libre(e.target) ? e.touches[0].clientY : null; x0 = e.touches[0].clientX; rond.classList.remove("retour"); }, { passive: true });
+  document.addEventListener("touchmove", e => { if (y0 === null) return; const v = e.touches[0].clientY - y0, h = Math.abs(e.touches[0].clientX - x0); if (e.touches.length > 1 || window.scrollY > 0 || (d === 0 && h > Math.abs(v))) return fin(); pose(Math.max(0, v - 12)); }, { passive: true });
+  document.addEventListener("touchend", () => { if (y0 === null) return; if (d < SEUIL) return fin(); if (!navigator.onLine) { fin(); return toast("Pas de connexion pour l'instant."); } y0 = null; rond.classList.add("tourne"); rond.lastChild.textContent = "Actualisation…"; location.reload(); }); document.addEventListener("touchcancel", () => { if (y0 !== null) fin(); }); }
+
+/* ---------- Écran toujours allumé en caisse ----------
+   Le système rend l'écran à la veille quand l'appli passe en arrière-plan : on redemande au retour, et à chaque toucher si le premier essai a été refusé. */
+let eveil = null, eveilDem = false;
+async function veille() {
+  const veut = ["caisse", "encaisser"].includes(route().v) && document.visibilityState === "visible" && !!navigator.wakeLock;
+  if (!veut) { const e = eveil; eveil = null; return e?.release().catch(() => {}); }
+  if (eveil || eveilDem) return; eveilDem = true;
+  try { const e = await navigator.wakeLock.request("screen"); e.addEventListener("release", () => { if (eveil === e) eveil = null; }); eveil = e; } catch (x) {} eveilDem = false;
+  if (eveil && !["caisse", "encaisser"].includes(route().v)) veille();
+}
+for (const x of ["hashchange", "pointerdown", "load"]) window.addEventListener(x, veille); document.addEventListener("visibilitychange", veille);
+
 /* ---------- Navigation ---------- */
 const route = () => { const h = location.hash.slice(1), i = h.indexOf("-"); return i < 0 ? { v: h || "accueil" } : { v: h.slice(0, i), id: h.slice(i + 1) }; };
 const go = h => { if (location.hash !== "#" + h) location.hash = h; else render(); menu(false); };

@@ -4,6 +4,8 @@
 *{box-sizing:border-box;touch-action:manipulation}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:16px}
+/* Page tenue immobile derrière le menu ou une fenêtre ouverte. */
+html.fige{overflow:hidden;overscroll-behavior:none}html.fige body{position:fixed;left:0;right:0;width:100%;overflow:hidden}.side,.sheet{overscroll-behavior:contain}
 body{margin:0;background:var(--fond);color:var(--encre);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-wrap:break-word}
 h1,h2{font-family:var(--titre);line-height:1.15;margin:0;font-weight:700;text-wrap:balance}
 h1{font-size:clamp(1.55rem,5vw,2.05rem)}h2{font-size:1.2rem}p{margin:0}
@@ -20,7 +22,7 @@ a{color:var(--fr2)}
 .navlink i{font-style:normal;width:26px;text-align:center}.navlink span{flex:1}.navlink:hover{background:#372e73}.navlink[aria-current=page]{background:#fff;color:var(--fr2);font-weight:700}
 .side :focus-visible{outline-color:var(--pomme)}
 .pastille{background:var(--pomme);color:#27310a;border-radius:99px;font-size:.9rem;font-weight:700;padding:2px 9px;line-height:1.4;white-space:nowrap}
-.bas{display:none}#scrim{position:fixed;inset:0;background:#1a144299;z-index:25}
+.bas{display:none}#scrim{touch-action:pinch-zoom;position:fixed;inset:0;background:#1a144299;z-index:25}
 /* Boutons */
 .primary,.ghost,.danger,.vert,.google{min-height:46px;padding:9px 18px;border-radius:12px;border:2px solid var(--fr);background:var(--fr);color:#fff;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.2}
 .primary:hover{background:var(--fr2);border-color:var(--fr2)}.vert{background:var(--vert);border-color:var(--vert)}.vert:hover{background:#3c620a}

@@ -58,9 +58,17 @@ async function ecrire(f, ok, fete) { try { await f(); if (ok) toast(ok, fete); r
 async function copier(t, ok = "Texte copié") { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { fenetre("Texte à copier", el("textarea", { rows: 12, readonly: true, onfocus: ev => ev.target.select() }, t)); } }
 function confirmer(b, texte, action) { let arme = false; const avant = b.textContent; b.addEventListener("click", () => { if (!arme) { arme = true; b.classList.add("arme"); b.textContent = texte; setTimeout(() => { arme = false; b.classList.remove("arme"); b.textContent = avant; }, 5000); return; } action(); }); return b; }
 let fermer = () => {};
+// Menu ou fenêtre ouverts sur téléphone : la page derrière est tenue immobile. Sinon l'iPhone fait parfois défiler la page à la place du menu.
+let figeY = null;
+function fige() {
+  const b = document.body, on = matchMedia("(max-width:860px)").matches && (b.classList.contains("menu") || !!$("modal-root").firstChild);
+  if (on === (figeY !== null)) return;
+  if (on) { figeY = window.scrollY; b.style.top = -figeY + "px"; document.documentElement.classList.add("fige"); }
+  else { const y = figeY; figeY = null; document.documentElement.classList.remove("fige"); b.style.top = ""; window.scrollTo(0, y); }
+}
 function fenetre(titre, corps, large) {
   const root = $("modal-root"), avant = document.activeElement;
-  const close = () => { root.replaceChildren(); document.removeEventListener("keydown", k); if (state.attente) { state.attente = false; render(); } avant?.focus?.(); };
+  const close = () => { root.replaceChildren(); fige(); document.removeEventListener("keydown", k); if (state.attente) { state.attente = false; render(); } avant?.focus?.({ preventScroll: true }); };
   const k = ev => { if (ev.key === "Escape") close(); };
   document.addEventListener("keydown", k);
   const sheet = el("div", { class: "sheet" + (large ? " large" : ""), role: "dialog", "aria-modal": "true", "aria-label": titre },
@@ -69,7 +77,7 @@ function fenetre(titre, corps, large) {
   // Sur téléphone, le clavier couvre le bas de l'écran : une fenêtre où l'on écrit se place en haut, et le champ touché remonte au-dessus du clavier.
   const ecrit = "input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea"; if (sheet.querySelector(ecrit)) ov.classList.add("saisie");
   sheet.addEventListener("focusin", ev => { if (!ev.target.matches(ecrit) || !matchMedia("(max-width:860px) and (pointer:coarse)").matches) return; if (sheet.getBoundingClientRect().bottom > innerHeight * .55) ov.classList.add("clavier"); const d = ev.target.getBoundingClientRect().bottom - innerHeight * .4; if (d > 0) sheet.scrollTop += d; });
-  root.replaceChildren(ov); sheet.querySelector("input:not([type=checkbox]),textarea,select,button.primary")?.focus({ preventScroll: true }); fermer = close; return close;
+  root.replaceChildren(ov); fige(); sheet.querySelector("input:not([type=checkbox]),textarea,select,button.primary")?.focus({ preventScroll: true }); fermer = close; return close;
 }
 function formulaire(kids, bouton, fn, autres) {
   const err = el("div", { class: "err", role: "alert" }), b = el("button", { class: "primary", type: "submit" }, bouton);
@@ -126,7 +134,7 @@ for (const x of ["hashchange", "pointerdown", "load"]) window.addEventListener(x
 const route = () => { const h = location.hash.slice(1), i = h.indexOf("-"); return i < 0 ? { v: h || "accueil" } : { v: h.slice(0, i), id: h.slice(i + 1) }; };
 const go = h => { if (location.hash !== "#" + h) location.hash = h; else render(); menu(false); };
 window.addEventListener("hashchange", () => { menu(false); fermer(); render(); window.scrollTo(0, 0); });
-const menu = on => { document.body.classList.toggle("menu", on ?? !document.body.classList.contains("menu")); $("scrim")?.remove(); if (document.body.classList.contains("menu")) $("app").append(el("div", { id: "scrim", onclick: () => menu(false) })); };
+const menu = on => { document.body.classList.toggle("menu", on ?? !document.body.classList.contains("menu")); $("scrim")?.remove(); if (document.body.classList.contains("menu")) $("app").append(el("div", { id: "scrim", onclick: () => menu(false) })); fige(); };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("menu")) menu(false); });
 const PAGES = () => [
   ["accueil", "🏠", "Accueil"], ["planning", "📋", "Planning"], ["calendrier", "📅", "Calendrier"], ["discussions", "💬", "Discussions", nonLus() || ""],

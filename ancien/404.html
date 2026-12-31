@@ -1,0 +1,7 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Entraide Paroissiale Anglet</title>
+<body style="font:18px system-ui;padding:48px 20px;text-align:center;color:#2b2560"><h1>L'appli a changé d'adresse</h1><p><a id="l" href="https://entraide-anglet.web.app/">entraide-anglet.web.app</a></p>
+<script>
+const u = "https://entraide-anglet.web.app" + (location.pathname.replace(/^\/entraide-anglet/, "") || "/") + location.search + location.hash;
+document.getElementById("l").href = u;
+(async () => { try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.includes("/entraide-anglet/")) await r.unregister(); } catch (e) {} location.replace(u); })();
+</script></body></html>

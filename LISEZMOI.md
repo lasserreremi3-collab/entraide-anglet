@@ -1,6 +1,6 @@
 # Appli des bénévoles
 
-Site statique (dossier `public/`), publié par GitHub Pages. Comptes, données et notifications : Firebase, offre gratuite Spark. Relances, notifications et tickets par mail : tâche GitHub Actions `envois.yml`, toutes les 10 minutes environ entre 8 h et 21 h.
+Site statique (dossier `public/`), publié par GitHub Actions sur Firebase Hosting : https://entraide-anglet.web.app. L'ancienne adresse GitHub Pages y renvoie (dossier `ancien/`). Comptes, données et notifications : Firebase, offre gratuite Spark. Relances, notifications et tickets par mail : tâche GitHub Actions `envois.yml`, toutes les 10 minutes environ entre 8 h et 21 h.
 
 ## Mise en service
 1. Firebase : nouveau projet, offre Spark. Activer Authentication (Google, et E-mail/Mot de passe) et Firestore (région `eur3` ou `europe-west1`, mode production). Ajouter une application Web.

@@ -19,7 +19,11 @@ jobs:
       - name: Règles d'accès aux données
         run: node envoi/lancer.mjs regles
         env: { COMPTE_SERVICE: "${{ secrets.COMPTE_SERVICE }}", PROPRIETAIRE: "${{ secrets.PROPRIETAIRE }}" }
+      - name: Mise en ligne sur entraide-anglet.web.app
+        run: node outils/hebergement.mjs dist
+        env: { COMPTE_SERVICE: "${{ secrets.COMPTE_SERVICE }}" }
+      # L'ancienne adresse (GitHub Pages) renvoie vers la nouvelle.
       - uses: actions/upload-pages-artifact@v5
-        with: { path: dist }
+        with: { path: ancien }
       - id: p
         uses: actions/deploy-pages@v5

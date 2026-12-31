@@ -1,13 +1,12 @@
 name: Publier l'appli
 on:
-  push: { branches: [main], paths-ignore: [".github/dernier-signe"] }
+  push: { branches: [main], paths-ignore: [".github/dernier-signe", "ancien/**"] }
   workflow_dispatch:
-permissions: { contents: read, pages: write, id-token: write }
+permissions: { contents: read }
 concurrency: { group: publier, cancel-in-progress: false }
 jobs:
   publier:
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: "${{ steps.p.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -22,8 +21,3 @@ jobs:
       - name: Mise en ligne sur entraide-anglet.web.app
         run: node outils/hebergement.mjs dist
         env: { COMPTE_SERVICE: "${{ secrets.COMPTE_SERVICE }}" }
-      # L'ancienne adresse (GitHub Pages) renvoie vers la nouvelle.
-      - uses: actions/upload-pages-artifact@v5
-        with: { path: ancien }
-      - id: p
-        uses: actions/deploy-pages@v5

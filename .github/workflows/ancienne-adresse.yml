@@ -1,0 +1,17 @@
+name: Ancienne adresse
+# GitHub Pages ne sert plus qu'à renvoyer vers entraide-anglet.web.app : inutile de le republier à chaque version.
+on:
+  push: { branches: [main], paths: ["ancien/**", ".github/workflows/ancienne-adresse.yml"] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: ancienne-adresse, cancel-in-progress: false }
+jobs:
+  renvoyer:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.p.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: ancien }
+      - id: p
+        uses: actions/deploy-pages@v5

@@ -84,3 +84,10 @@ test("catégories de la caisse réglables", async () => { const { ticket } = awa
   assert.deepEqual(L.rayonsActifs(rc).map(r => r.id), ["livres"]); assert.equal(L.rayon(rc, "rx").nom, "Vaisselle"); assert.equal(L.rayon(rc, "bijoux").nom, "Bijoux");
   assert.match(ticket({ ticket: "1-1", at: "2027-01-16T10:00:00Z", total: 500, mode: "esp", lignes: [{ r: "rx", m: 500 }] }, { nom: "E", ville: "A" }, rc).text, /Vaisselle : 5,00/);
 });
+test("habitudes : « je ne viens jamais »", () => {
+  const D = (id, date, type) => ({ id, date, type }), mar = D("m", "2027-01-19", "X"), sam = D("s", "2027-02-06", "S"), noel = D("n", "2027-01-19", "N"), auj = "2027-01-04";
+  const a = { id: "a", habitudes: { 2: { m: false, a: false, repas: false, non: true }, 6: { m: true, a: false, repas: false } } }, b = { id: "b", habitudes: { 2: { m: true, a: false, repas: false } } };
+  assert.deepEqual(L.sansReponse(mar, {}, [a, b]).map(m => m.id), ["b"]); assert.deepEqual(L.sansReponse(sam, {}, [a, b]).map(m => m.id), ["a", "b"]); assert.deepEqual(L.sansReponse(noel, {}, [a]).map(m => m.id), ["a"]);
+  assert.equal(L.present(L.reponse(mar, {}, a)), false); assert.ok(L.present(L.reponse(mar, { m: { r: { a: { m: "m", a: "" } } } }, a)));
+  assert.deepEqual(L.relancesDuJour({ ouv: [mar], rep: {}, membres: [a, b], auj, now: L.jour(auj).getTime() }).map(x => x.m.id), ["b"]);
+});

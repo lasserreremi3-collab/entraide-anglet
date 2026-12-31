@@ -85,12 +85,15 @@ export const ouvertes = (ouv, rep, auj, r = REGLAGES, now = Date.now()) => ouv.f
 export const concerne = (o, m) => m.actif !== false && !m.support && (!TYPES[o.type]?.noel || (m.groups || []).includes("noel") || TYPES[o.type]?.vente);
 // Un bénévole occasionnel répond quand il veut : ni relance, ni place dans la liste des réponses manquantes.
 export const relancable = (o, m) => concerne(o, m) && !m.occ;
-export const sansReponse = (o, rep, membres) => membres.filter(m => relancable(o, m) && !(rep[o.id]?.r || {})[m.id]);
+// Réponse d'une personne : la sienne, sinon « absent » les jours où elle a réglé « Je ne viens jamais ». La préparation et la vente des jouets restent toujours demandées.
+export const jamais = (o, m) => !!m?.habitudes?.[jour(o.date).getDay()]?.non && !TYPES[o.type]?.noel;
+export const reponse = (o, rep, m) => (rep[o.id]?.r || {})[m.id] || (jamais(o, m) ? { m: "", a: "", auto: true } : undefined);
+export const sansReponse = (o, rep, membres) => membres.filter(m => relancable(o, m) && !reponse(o, rep, m));
 // Relances du jour : une seule par personne, qui regroupe ses dates sans réponse.
 // « dernier » : jour du dernier passage, pour rattraper une journée où l'envoi n'a pas tourné.
 export function relancesDuJour({ ouv, rep, membres, auj, dernier = plus(auj, -1), r = REGLAGES, now = Date.now() }) {
   const dues = ouvertes(ouv, rep, auj, r, now).filter(o => (r.rappels || []).some(n => { const j = plus(o.date, -n); return j > dernier && j <= auj; }));
-  return membres.map(m => ({ m, dates: dues.filter(o => relancable(o, m) && !(rep[o.id]?.r || {})[m.id]) })).filter(x => x.dates.length);
+  return membres.map(m => ({ m, dates: dues.filter(o => relancable(o, m) && !reponse(o, rep, m)) })).filter(x => x.dates.length);
 }
 
 /* Affectation : chaque place est pourvue par une personne présente qui sait tenir le poste, en couvrant le plus de places possible. */

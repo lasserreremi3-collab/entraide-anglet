@@ -42,8 +42,8 @@ const ROLES = { benevoles: "Répond aux dates, discute, vote aux sondages", bure
 const dans = g => groupes().includes(g);
 const actifs = () => state.membres.filter(m => m.actif !== false && !m.support); // les bénévoles, sans le compte Support Informatique
 const joignables = () => state.membres.filter(m => m.actif !== false);
-const repDe = (oid, b = state.me) => (state.rep[oid]?.r || {})[b];
 const ouvDe = id => state.ouv.find(o => o.id === id);
+const repDe = (oid, b = state.me) => { const r = (state.rep[oid]?.r || {})[b], m = !r && M(b), o = m && m.habitudes && ouvDe(oid); return r || (o ? L.reponse(o, state.rep, m) : undefined); };
 // Date limite ; pour une date ajoutée tard, la veille ou le jour même.
 const cloturePour = (d, r = state.r) => [L.clotureMs(d, r), L.finJour(plus(d, -1))].find(x => x > Date.now()) ?? L.finJour(d);
 const clos = o => Date.now() >= (state.rep[o.id]?.cloture ?? L.clotureMs(o.date, state.r));
@@ -183,6 +183,7 @@ function choix(o, b = state.me) {
   const bt = (txt, on, f, cls = "") => el("button", { type: "button", class: "ch " + cls, "aria-pressed": String(on), disabled: ferme, onclick: f }, txt);
   const grp = h => cr[h].map(([k, t]) => bt(t, v[h] === k, () => repondre(o, bascule(v, h, k), b)));
   return el("div", { class: "choix" }, grp("m"), grp("a"), bt("Absent", !!r && !present(r), () => repondre(o, { m: "", a: "" }, b), "non"),
+    r?.auto ? el("small", { class: "note" }, "Absent d'après « Je ne viens jamais » dans les habitudes. Touchez une réponse pour changer ce jour-là.") : null,
     v.m && v.a ? el("label", { class: "repas" }, el("input", { type: "checkbox", checked: !!v.repas, disabled: ferme, onchange: e => repondre(o, { ...v, repas: e.target.checked }, b) }), " Je déjeune sur place") : null,
     v.a && TYPES[o.type].vente ? el("label", { class: "repas" }, el("input", { type: "checkbox", checked: !!v.tot, disabled: ferme, onchange: e => repondre(o, { ...v, tot: e.target.checked }, b) }), " Je pars à 16h30") : null);
 }
@@ -197,11 +198,15 @@ async function commeDhabitude() {
   let ok = 0; for (const o of l) { const x = h[jour(o.date).getDay()], vente = TYPES[o.type].vente; ok += !!await repondre(o, { m: x.m || (o.type === "P" && x.a) ? "m" : "", a: x.a && o.type !== "P" ? (vente ? "a14" : "a") : "", repas: x.m && x.a && x.repas }); }
   if (ok) toast("Merci ! " + s_(ok, "date remplie", "dates remplies"), true);
 }
+const HK = ["m", "a", "repas", "non"];
+// « Je ne viens jamais » décoche les autres choix du jour, et inversement.
+const seul = f => { f.addEventListener("change", e => { if (e.target.checked) f.querySelectorAll("input").forEach(x => { if ((x.value === "non") !== (e.target.value === "non")) x.checked = false; }); }); return f; };
 function habitudes() {
   const h = moi()?.habitudes || {};
   fenetre("Mes habitudes", formulaire([el("p", {}, "Cochez quand vous venez d'habitude. Ensuite, un seul bouton remplit toutes vos dates."),
-    HAB.map(([j, t]) => coches(t, "h" + j, [["m", "Matin"], ["a", "Après-midi"], ["repas", "Je déjeune sur place"]], ["m", "a", "repas"].filter(k => h[j]?.[k])))], "Enregistrer mes habitudes", async fd => {
-    const v = Object.fromEntries(HAB.map(([j]) => [j, Object.fromEntries(["m", "a", "repas"].map(k => [k, fd.getAll("h" + j).includes(k)]))]));
+    HAB.map(([j, t]) => seul(coches(t, "h" + j, [["m", "Matin"], ["a", "Après-midi"], ["repas", "Je déjeune sur place"], ["non", "Je ne viens jamais"]], HK.filter(k => h[j]?.[k])))),
+    el("p", { class: "note" }, "« Je ne viens jamais » : ces jours sont notés « Absent » tout seuls, sans question ni relance. Pour venir quand même une fois, touchez la date dans le calendrier. Les jouets de Noël vous seront toujours demandés.")], "Enregistrer mes habitudes", async fd => {
+    const v = Object.fromEntries(HAB.map(([j]) => [j, Object.fromEntries(HK.map(k => [k, fd.getAll("h" + j).includes(k)]))]));
     await state.db.doc("members/" + state.me).update({ habitudes: v }); return "Habitudes enregistrées"; }));
 }
 
@@ -612,6 +617,8 @@ async function activerNotifs() {
 const aideInstall = () => fenetre("Mettre l'appli sur l'écran d'accueil", el("ol", { class: "etapes" }, (iphone() ? ["Ouvrez cette page dans Safari.", "Touchez le bouton Partager, le carré avec une flèche.", "Choisissez « Sur l'écran d'accueil ».", "Ouvrez l'appli depuis son icône, puis activez les notifications."] : ["Ouvrez cette page dans Chrome.", "Touchez les trois points en haut à droite.", "Choisissez « Installer l'application ».", "Ouvrez l'appli depuis son icône, puis activez les notifications."]).map(x => el("li", {}, x))));
 const installerAppli = async () => { if (state.installation?.possible) { await state.installation.lancer(); render(); } else aideInstall(); };
 window.addEventListener("installable", () => render());
+// iPhone : certains modèles agrandissent encore la page au double appui, malgré la feuille de style.
+document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
 // Carte d'accueil : installer d'abord (les notifications portent alors le nom et le logo de l'Entraide), puis autoriser les notifications.
 function carteTel() {
   if (state.demo || !moi() || localStorage.getItem("tel-plus-tard")) return null; const inst = state.installation?.faite, mobile = matchMedia("(pointer: coarse)").matches;

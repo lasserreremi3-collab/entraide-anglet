@@ -7,15 +7,16 @@ permissions: { contents: write }
 concurrency: { group: envois, cancel-in-progress: false }
 jobs:
   envoyer:
-    if: ${{ vars.FIREBASE_CONFIG != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env: { PRET: "${{ secrets.COMPTE_SERVICE != '' }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
       - run: node envoi/lancer.mjs
+        if: ${{ env.PRET == 'true' }} # rien à envoyer tant que le compte de service n'est pas enregistré
         env: { COMPTE_SERVICE: "${{ secrets.COMPTE_SERVICE }}", PROPRIETAIRE: "${{ secrets.PROPRIETAIRE }}", MAIL_ADRESSE: "${{ secrets.MAIL_ADRESSE }}", MAIL_CODE: "${{ secrets.MAIL_CODE }}", MAIL_SERVEUR: "${{ secrets.MAIL_SERVEUR }}" }
       - name: Rester actif (GitHub coupe les tâches planifiées après 60 jours sans modification du dépôt)
         if: always()

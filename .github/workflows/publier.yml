@@ -17,7 +17,6 @@ jobs:
       - run: node outils/assembler.mjs site dist
         env: { FIREBASE_CONFIG: "${{ vars.FIREBASE_CONFIG }}", CLE_VAPID: "${{ vars.CLE_VAPID }}" }
       - name: Règles d'accès aux données
-        if: ${{ vars.FIREBASE_CONFIG != '' }}
         run: node envoi/lancer.mjs regles
         env: { COMPTE_SERVICE: "${{ secrets.COMPTE_SERVICE }}", PROPRIETAIRE: "${{ secrets.PROPRIETAIRE }}" }
       - uses: actions/upload-pages-artifact@v5

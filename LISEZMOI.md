@@ -8,7 +8,7 @@ Site statique (dossier `public/`), publié par GitHub Pages. Comptes, données e
 3. Cloud Messaging > Certificats Web Push : générer la paire de clés.
 4. Comptes de service : générer une clé privée (fichier JSON). Ne jamais la mettre dans le dépôt.
 5. GitHub > Settings > Secrets and variables > Actions
-   - Variables : `FIREBASE_CONFIG` (le bloc de configuration Web), `CLE_VAPID` (la clé publique Web Push).
+   - La configuration Web et la clé publique Web Push sont dans `outils/firebase.json` (publiques par nature). Les variables `FIREBASE_CONFIG` et `CLE_VAPID` les remplacent si elles existent.
    - Secrets : `COMPTE_SERVICE` (contenu du fichier JSON), `PROPRIETAIRE` (adresse e-mail du Support Informatique).
    - Facultatif, pour les tickets par mail : secrets `MAIL_ADRESSE` (adresse de l'association), `MAIL_CODE` (son mot de passe d'envoi) et `MAIL_SERVEUR` (serveur SMTP, par exemple `smtp.exemple.fr` ou `smtp.exemple.fr:587`). Sans `MAIL_SERVEUR`, l'envoi passe par Gmail, qui demande un mot de passe d'application. Le bouton apparaît en caisse au passage suivant de la tâche. La boîte peut garder une copie des messages envoyés : les supprimer régulièrement.
 6. GitHub > Settings > Pages > Source : GitHub Actions. Puis Actions > Publier l'appli > Run workflow.

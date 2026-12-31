@@ -1,0 +1,11 @@
+{
+  "config": {
+    "apiKey": "AIzaSyBvLNUO4dq8lx-azLU5DqpjA2sX6FHtPmM",
+    "authDomain": "entraide-anglet.firebaseapp.com",
+    "projectId": "entraide-anglet",
+    "storageBucket": "entraide-anglet.firebasestorage.app",
+    "messagingSenderId": "365017371448",
+    "appId": "1:365017371448:web:f65caaeca2726a9387e7cd"
+  },
+  "vapid": ""
+}

@@ -86,10 +86,18 @@ async function csv(nom, lignes) { // point-virgule et marque UTF-8 : s'ouvre dir
   if (!state.downloads) return toast("Le téléchargement fonctionne dans la vraie appli.");
   try { await state.downloads.save({ filename: nom, data: "\ufeff" + lignes.map(l => l.map(c).join(";")).join("\r\n") }); } catch (e) { toast("Téléchargement annulé."); }
 }
+const estIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 function imprimer(titre, noeud, nu) {
   const f = el("div", { class: "papier" }, nu ? null : el("div", { class: "entete" }, el("img", { src: "logo.png", alt: "" }), el("div", {}, el("b", {}, state.r.nom + " " + state.r.ville), el("h1", {}, titre))), noeud);
   if (state.demo) return fenetre("Aperçu avant impression", el("div", {}, el("p", { class: "note" }, "Dans la vraie appli, ce bouton lance l'impression."), el("div", { class: "scroll" }, f)), true);
+  if (estIOS()) return imprimerPdf(titre, f);
   $("feuille").replaceChildren(f); window.print();
+}
+async function imprimerPdf(titre, f) { // iPhone et iPad : l'impression passe par un PDF
+  fenetre("Préparation du document", el("p", { role: "status" }, "Un instant…"));
+  try { const nom = titre.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80).trim() || "Document", d = new File([await (await import("./papier.js")).enPdf(f, titre)], nom + ".pdf", { type: "application/pdf" }), u = URL.createObjectURL(d), part = navigator.canShare?.({ files: [d] });
+    fenetre("Document prêt", el("div", {}, el("p", {}, part ? "Touchez le bouton, puis choisissez « Imprimer » dans la liste. Vous pouvez aussi l'envoyer ou l'enregistrer." : "Ouvrez le document, puis imprimez-le depuis le menu de partage."), el("div", { class: "actions" }, part ? btn("primary", "🖨️ Imprimer ou envoyer", () => navigator.share({ files: [d] }).catch(() => {})) : null, el("a", { class: part ? "ghost" : "primary", href: u, target: "_blank", rel: "noopener" }, "Ouvrir le PDF"))));
+  } catch (e) { console.error(e); fermer(); toast("Le document n'a pas pu être préparé. Vérifiez la connexion."); }
 }
 
 /* ---------- Navigation ---------- */

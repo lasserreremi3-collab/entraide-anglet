@@ -1,6 +1,7 @@
 // Note de frais et reçu fiscal. Le reçu est le formulaire officiel 11580*05 (2041-RD), rempli sans en changer le texte.
 import * as L from "./logique.js";
 let libP = null; const lib = () => globalThis.PDFLib ? Promise.resolve(globalThis.PDFLib) : libP ||= new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "lib/pdf-lib.min.js"; s.onload = () => ok(globalThis.PDFLib); s.onerror = () => { libP = null; ko(new Error("pdf-lib")); }; document.head.append(s); });
+export const charger = lib;
 const net = t => String(t ?? "").replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[^\x20-\x7e\u00a1-\u00ff\u0152\u0153\u0178\u20ac\u2018\u2019\u201c\u201d\u2013\u2014\u2026]/g, "").replace(/\s+/g, " ").trim(), fr = i => String(i || "").split("-").reverse().join("/");
 const euros = n => net(Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })), nb = n => String(n).replace(".", ",");
 const decoupe = (F, s, z, w) => { const o = [""]; for (const m of net(s).split(" ")) { const n = o[o.length - 1] ? o[o.length - 1] + " " + m : m; if (F.widthOfTextAtSize(n, z) <= w || !o[o.length - 1]) o[o.length - 1] = n; else o.push(m); } return o; };

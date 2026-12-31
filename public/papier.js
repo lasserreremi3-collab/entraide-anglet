@@ -6,16 +6,18 @@ const STYLE = `.pdfp{position:absolute;left:-9999px;top:0;padding:0!important;fo
 const net = t => t.replace(/[\u00a0\u202f\u2009]/g, " ").replace(/\u2212/g, "-").replace(/\u2192/g, "vers").replace(/[^\x20-\x7e\u00a1-\u00ff\u0152\u0153\u0178\u20ac\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u2022\u2713]/g, "");
 async function image(i) { await i.decode().catch(() => {}); const c = document.createElement("canvas"); c.width = i.naturalWidth || 1; c.height = i.naturalHeight || 1; c.getContext("2d").drawImage(i, 0, 0); return c.toDataURL("image/png"); }
 
-export async function enPdf(feuille, titre) {
+export async function enPdf(feuille, titre, { unePage } = {}) {
   const P = await charger(), doc = await P.PDFDocument.create(), F = await doc.embedFont(P.StandardFonts.Helvetica), G = await doc.embedFont(P.StandardFonts.HelveticaBold);
   const css = document.createElement("style"); css.textContent = STYLE; const f = feuille; f.classList.add("pdfp"); f.style.width = "710px"; document.body.append(css, f);
   try {
     const imgs = [...f.querySelectorAll("img")], png = new Map(); for (const i of imgs) { i.loading = "eager"; try { png.set(i, await doc.embedPng(await image(i))); } catch (e) { console.error(e); } }
     // Tableau trop large : la page passe en paysage, puis tout est réduit si nécessaire.
     const M = 31; let W = 595, H = 842; if (f.scrollWidth > 720) { [W, H] = [H, W]; f.style.width = "1040px"; }
+    // Une lettre tient sur une seule page : on réduit le texte jusqu'à ce que tout rentre.
+    if (unePage) for (let z = 15; z > 9 && f.scrollHeight > (H - 2 * M) / .75; z -= .5) f.style.fontSize = z - .5 + "px";
     const larg = Math.max(f.scrollWidth, f.clientWidth), k = Math.min(.75, (W - 2 * M) / larg), haut = (H - 2 * M) / k, o = f.getBoundingClientRect(), R = r => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }), items = [], blocs = [];
-    for (const e of f.querySelectorAll("th,td,.bon")) { const r = R(e.getBoundingClientRect()); if (r.w && r.h) items.push({ ...r, t: "cadre", gris: e.tagName === "TH", tete: e.closest("thead") }); }
-    for (const e of f.querySelectorAll("tr,.bon,img")) { const r = R(e.getBoundingClientRect()); if (r.h) blocs.push(r); }
+    for (const e of f.querySelectorAll("th,td,.bon,.coupon")) { const r = R(e.getBoundingClientRect()); if (r.w && r.h) items.push({ ...r, t: "cadre", gris: e.tagName === "TH", tirets: e.matches(".coupon"), tete: e.closest("thead") }); }
+    for (const e of f.querySelectorAll("tr,.bon,.coupon,img")) { const r = R(e.getBoundingClientRect()); if (r.h) blocs.push(r); }
     for (const [i, p] of png) { const r = R(i.getBoundingClientRect()); if (r.w && r.h) items.push({ ...r, t: "image", p, tete: i.closest("thead") }); }
     const marche = document.createTreeWalker(f, NodeFilter.SHOW_TEXT), g = document.createRange();
     for (let n; n = marche.nextNode();) { const s = getComputedStyle(n.parentElement), z = parseFloat(s.fontSize), gras = +s.fontWeight > 550; if (s.visibility === "hidden") continue;
@@ -28,7 +30,7 @@ export async function enPdf(feuille, titre) {
       const t = tables.find(t => deb > t.th.y + t.th.h - 2 && deb < t.r.y + t.r.h - 2), dec = t ? t.th.h : 0; let stop = deb + haut - dec; // l'en-tête du tableau est répété en haut de page
       if (stop < fin) for (let b, tour = 0; tour < 50 && (b = blocs.find(b => b.y > deb + 1 && b.y < stop - .5 && b.y + b.h > stop + .5 && b.h < haut / 2)); tour++) stop = b.y; else stop = fin + 1;
       const page = doc.addPage([W, H]), pose = (i, y) => { const X = M + i.x * k, Y = H - M - y * k;
-        if (i.t === "cadre") page.drawRectangle({ x: X, y: Y - i.h * k, width: i.w * k, height: i.h * k, borderWidth: .5, borderColor: P.rgb(.5, .5, .5), ...(i.gris ? { color: P.rgb(.95, .95, .97) } : {}) });
+        if (i.t === "cadre") page.drawRectangle({ x: X, y: Y - i.h * k, width: i.w * k, height: i.h * k, borderWidth: .5, borderColor: P.rgb(.5, .5, .5), ...(i.tirets ? { borderDashArray: [4, 3] } : {}), ...(i.gris ? { color: P.rgb(.95, .95, .97) } : {}) });
         else if (i.t === "image") page.drawImage(i.p, { x: X, y: Y - i.h * k, width: i.w * k, height: i.h * k });
         else { let x = X; const z = i.z * k, b = Y - (i.h * k + z * .72) / 2; for (const s of i.mot.split(/(\u2713)/)) if (s === "\u2713") { const c = (a, b2) => ({ x: x + a * z, y: b + b2 * z }), l = { thickness: z * .12, color: P.rgb(0, 0, 0) }; page.drawLine({ start: c(.08, .32), end: c(.3, .05), ...l }); page.drawLine({ start: c(.3, .05), end: c(.75, .68), ...l }); x += z * .8; } else if (s) { const p = i.gras ? G : F; page.drawText(s, { x, y: b, size: z, font: p }); x += p.widthOfTextAtSize(s, z); } } };
       if (t) for (const i of items) if (i.tete === t.tete) pose(i, i.y - t.th.y);

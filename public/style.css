@@ -203,3 +203,5 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{background:#ffffffd
 /* Fenêtres de saisie au-dessus du clavier du téléphone */
 @media(max-width:860px){.overlay.saisie{place-items:start center;padding:calc(6px + env(safe-area-inset-top)) 6px 0}.overlay.saisie .sheet{border-radius:32px;max-height:calc(100dvh - 12px)}}
 @media(max-width:860px) and (pointer:coarse){.overlay.clavier .sheet{padding-bottom:52vh}}
+/* Lettre de convocation */
+.lettre{line-height:1.45;padding:clamp(14px,4vw,34px);border-radius:14px;border:1px solid var(--trait);margin-top:14px;font-size:1rem}.lettre .entete{margin-bottom:.8em}.lettre p{margin:.75em 0}.lettre .droite{text-align:right}.lettre .odj{padding-left:1em}.lettre .odj p{margin:.25em 0}.lettre .odj p:first-child{padding-left:0;margin-left:-1em}.lettre .coupon{border:1.5px dashed #6b6690;padding:.4em 1em;margin-top:1.4em}.lettre .coupon p{margin:.5em 0}

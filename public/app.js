@@ -2,7 +2,7 @@
    recentrée sur les plannings des bénévoles. L'affichage passe toujours par el(), qui n'interprète jamais le texte comme du HTML. */
 import * as L from "./logique.js";
 import * as QR from "./qr.js";
-import { caisse } from "./caisse.js"; import { frais } from "./frais.js"; import { carnet } from "./carnet.js"; import { aides } from "./aides.js";
+import convocations from "./convocations.js"; import { caisse } from "./caisse.js"; import { frais } from "./frais.js"; import { carnet } from "./carnet.js"; import { aides } from "./aides.js";
 const { TYPES, POSTES, POSTE, iso, jour, plus, ecart, lundi, present, presents, creneaux } = L;
 
 /* ---------- Utilitaires (repris de Folk'Ondres) ---------- */
@@ -93,9 +93,9 @@ function imprimer(titre, noeud, nu) {
   if (estIOS()) return imprimerPdf(titre, f);
   $("feuille").replaceChildren(f); window.print();
 }
-async function imprimerPdf(titre, f) { // iPhone et iPad : l'impression passe par un PDF
+async function imprimerPdf(titre, f, o) { // iPhone et iPad : l'impression passe par un PDF
   fenetre("Préparation du document", el("p", { role: "status" }, "Un instant…"));
-  try { const nom = titre.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80).trim() || "Document", d = new File([await (await import("./papier.js")).enPdf(f, titre)], nom + ".pdf", { type: "application/pdf" }), u = URL.createObjectURL(d), part = navigator.canShare?.({ files: [d] });
+  try { const nom = titre.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80).trim() || "Document", d = new File([await (await import("./papier.js")).enPdf(f, titre, o)], nom + ".pdf", { type: "application/pdf" }), u = URL.createObjectURL(d), part = navigator.canShare?.({ files: [d] });
     fenetre("Document prêt", el("div", {}, el("p", {}, part ? "Touchez le bouton, puis choisissez « Imprimer » dans la liste. Vous pouvez aussi l'envoyer ou l'enregistrer." : "Ouvrez le document, puis imprimez-le depuis le menu de partage."), el("div", { class: "actions" }, part ? btn("primary", "🖨️ Imprimer ou envoyer", () => navigator.share({ files: [d] }).catch(() => {})) : null, el("a", { class: part ? "ghost" : "primary", href: u, target: "_blank", rel: "noopener" }, "Ouvrir le PDF"))));
   } catch (e) { console.error(e); fermer(); toast("Le document n'a pas pu être préparé. Vérifiez la connexion."); }
 }
@@ -403,7 +403,6 @@ function remplirChat() {
 const convoque = m => (m.people || []).includes(state.me) || (m.groups || []).some(dans);
 const audience = m => actifs().filter(x => (m.people || []).includes(x.id) || (m.groups || []).some(g => (x.groups || []).includes(g)));
 const RSVP = { oui: ["Je viens", "#4d7c0f"], non: ["Je ne viens pas", "#b3261e"] };
-const convocation = m => `${state.r.nom} ${state.r.ville}\n\nConvocation : ${m.title}\n\nMadame, Monsieur,\n\nVous êtes convié(e) à : ${m.title}, le ${fAn(m.date)}${m.start ? " à " + fHeure(m.start) : ""}${m.place ? ", " + m.place : ""}.\n${m.agenda ? "\nOrdre du jour :\n" + m.agenda + "\n" : ""}\nMerci d'indiquer votre présence dans l'appli${adresse() ? " :" + adresse() : ""}.\n\nLe Bureau`;
 function vReunions() {
   const l = parHeure(state.meetings), t = auj(), li = m => { const mine = (m.rsvp || {})[state.me]; return el("button", { type: "button", class: "row", onclick: () => ouvrirReunion(m.id) }, dateTuile(m.date), el("span", { class: "txt" }, el("b", {}, m.title), el("small", {}, [fHeure(m.start) || "Horaire à venir", m.place, (m.groups || []).map(g => G[g]).join(", ")].filter(Boolean).join(" · "))), m.date >= t && convoque(m) ? el("span", { class: "etiq", style: `--c:${mine ? RSVP[mine][1] : "#c2410c"}` }, mine ? RSVP[mine][0] : "À répondre") : null); };
   return [tete("Réunions", "Assemblée générale, conseil d'administration, bureau et réunions de bénévoles.", state.bur ? btn("primary", "Nouvelle réunion", () => formReunion()) : null),
@@ -413,12 +412,11 @@ function ouvrirReunion(id) {
   const m = state.meetings.find(x => x.id === id); if (!m) return; const a = audience(m), par = k => a.filter(x => ((m.rsvp || {})[x.id] || "") === k).map(x => x.name).sort((x, y) => x.localeCompare(y, "fr")), mine = (m.rsvp || {})[state.me];
   fenetre(m.title, el("div", { class: "fiche" }, el("p", {}, el("b", {}, maj1(fAn(m.date))), m.start ? " à " + fHeure(m.start) : " · horaire à venir", m.place ? " · " + m.place : ""), m.agenda ? el("p", { class: "msgt" }, m.agenda) : null,
     convoque(m) && m.date >= auj() ? el("div", { class: "choix" }, Object.entries(RSVP).map(([k, [t]]) => el("button", { type: "button", class: "ch" + (k === "non" ? " non" : ""), "aria-pressed": String(mine === k), onclick: async () => { if (await ecrire(() => state.db.doc("meetings/" + id).update({ ["rsvp." + state.me]: k }), "Réponse enregistrée", k === "oui")) { m.rsvp = { ...(m.rsvp || {}), [state.me]: k }; ouvrirReunion(id); } } }, t))) : null,
-    [["oui", "Viennent"], ["non", "Ne viennent pas"], ["", "Pas encore répondu"]].map(([k, t]) => { const l = par(k); return l.length ? el("p", { class: "note" }, el("b", {}, `${t} (${l.length}) : `), l.join(", ")) : null; }),
-    state.bur ? el("div", { class: "actions" }, btn("ghost", "Copier la convocation", () => copier(convocation(m), "Convocation copiée")), btn("ghost", "Imprimer la convocation", () => imprimer(m.title, el("p", { class: "msgt" }, convocation(m).split("\n").slice(4).join("\n")))), btn("ghost", "Modifier", () => formReunion(m))) : null));
+    m.pouvoir && mine === "non" && m.date >= auj() ? el("p", { class: "note" }, "Vous pouvez vous faire représenter : imprimez la convocation, puis remplissez et signez le pouvoir en bas de la lettre.") : null,
+    el("div", { class: "actions" }, m.type ? btn(state.bur ? "primary" : "ghost", "📨 Voir la convocation", () => CV.voir(m)) : state.bur ? btn("primary", "📨 Préparer la convocation", () => formReunion(m)) : null, state.bur && m.type ? btn("ghost", "Modifier", () => formReunion(m)) : null),
+    [["oui", "Viennent"], ["non", "Ne viennent pas"], ["", "Pas encore répondu"]].map(([k, t]) => { const l = par(k); return l.length ? el("p", { class: "note" }, el("b", {}, `${t} (${l.length}) : `), l.join(", ")) : null; })));
 }
-function formReunion(m) { fenetre(m ? "Modifier la réunion" : "Nouvelle réunion", formulaire([champ("Titre", "title", m?.title || "", { placeholder: "Ex. Réunion de bureau" }), el("div", { class: "cols" }, champ("Jour", "date", m?.date || auj(), { type: "date" }), champ("Heure", "start", m?.start || "", { type: "time" })), champ("Lieu", "place", m?.place || ""), coches("Qui est convoqué ?", "groups", GROUPES.slice(0, 5), m?.groups || []), champ("Ordre du jour", "agenda", m?.agenda || "", { type: "textarea" })], "Enregistrer", async (fd, err) => {
-  const d = { title: val(fd, "title"), date: val(fd, "date"), start: val(fd, "start"), place: val(fd, "place"), agenda: val(fd, "agenda"), groups: fd.getAll("groups"), people: m?.people || [] }; if (!d.title || !d.date) return err("Donnez un titre et un jour."); if (!d.groups.length) return err("Cochez au moins un groupe.");
-  if (m) await state.db.doc("meetings/" + m.id).update(d); else await state.db.collection("meetings").add({ ...d, rsvp: {}, by: state.me, at: new Date().toISOString() }); return "Réunion enregistrée"; }, m ? confirmer(btn("danger", "Supprimer"), "Confirmer la suppression", async () => { if (await ecrire(() => state.db.doc("meetings/" + m.id).delete(), "Réunion supprimée")) fermer(); }) : null)); }
+const CV = convocations({ el, btn, state, champ, coches, val, formulaire, fenetre, fermer: () => fermer(), confirmer, ecrire, toast, copier, imprimerPdf, GROUPES, auj, fAn, fHeure, maj1, mesSalons, salonNom, salonIcone, estPrive: prive, nomDe }), formReunion = m => CV.formReunion(m);
 
 /* ---------- Sondages, dont le repas de fin d'année ---------- */
 const repS = s => state.votes[s.id] || {};

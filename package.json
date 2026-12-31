@@ -1,0 +1,21 @@
+{
+  "name": "entraide-anglet",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "jsqr": "^1.4.0",
+    "nodemailer": "^11.4.1",
+    "pdf-lib": "^1.17.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "type": "module"
+}

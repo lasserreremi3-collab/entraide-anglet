@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Votre carte cadeau, Entraide Paroissiale Anglet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="pagecarte">
+<main id="carte"><p>Chargement…</p></main>
+<script type="module">
+import { lireAdresse, carteVisuelle } from "./carte.js";
+const montre = () => { const c = lireAdresse(location.hash), z = document.getElementById("carte"), p = document.createElement("p"); p.textContent = c ? "Gardez ce message. À la caisse, montrez cette page ou donnez le numéro de la carte." : "Cette adresse est incomplète. Ouvrez à nouveau le lien reçu, ou donnez le numéro de votre carte à la caisse."; z.replaceChildren(...(c ? [carteVisuelle(c)] : []), p); };
+montre(); addEventListener("hashchange", montre);
+</script>
+</body>
+</html>

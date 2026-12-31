@@ -1,0 +1,26 @@
+name: Publier l'appli
+on:
+  push: { branches: [main], paths-ignore: [".github/dernier-signe"] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: publier, cancel-in-progress: false }
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.p.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/logique.test.mjs
+      - run: node outils/assembler.mjs site dist
+        env: { FIREBASE_CONFIG: "${{ vars.FIREBASE_CONFIG }}", CLE_VAPID: "${{ vars.CLE_VAPID }}" }
+      - name: Règles d'accès aux données
+        if: ${{ vars.FIREBASE_CONFIG != '' }}
+        run: node envoi/lancer.mjs regles
+        env: { COMPTE_SERVICE: "${{ secrets.COMPTE_SERVICE }}", PROPRIETAIRE: "${{ secrets.PROPRIETAIRE }}" }
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist }
+      - id: p
+        uses: actions/deploy-pages@v5

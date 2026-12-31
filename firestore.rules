@@ -1,0 +1,185 @@
+rules_version = '2';
+// Droits vérifiés par le serveur. L'adresse du compte principal est mise à la publication (secret GitHub), jamais dans le code public.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function connecte() { return request.auth != null && request.auth.token.email_verified == true; }
+    function proprio() { return connecte() && request.auth.token.email.lower() == '__PROPRIETAIRE__'; }
+    function chemin() { return /databases/$(database)/documents/comptes/$(request.auth.uid); }
+    function compte() { return get(chemin()).data; }
+    function valide() { return connecte() && exists(chemin()) && compte().statut == 'ok' && compte().ben != ''; }
+    function moi() { return compte().ben; }
+    function fiche() { return get(/databases/$(database)/documents/members/$(moi())).data; }
+    function groupes() { return fiche().groups; }
+    function a(g) { return proprio() || (valide() && fiche().actif != false && groupes().hasAny(['admin', g])); }
+    function admin() { return a('admin'); }
+    function membre() { return proprio() || (valide() && fiche().actif != false); }
+    // Groupes écrits un par un : c'est la forme que Firestore sait vérifier sur une liste.
+    function dansGroupes(l) { return valide() && fiche().actif != false && (('benevoles' in l && 'benevoles' in groupes()) || ('bureau' in l && 'bureau' in groupes()) || ('ca' in l && 'ca' in groupes()) || ('ics' in l && 'ics' in groupes()) || ('noel' in l && 'noel' in groupes())); }
+    function change(l) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(l); }
+    function maCle(champ) { return request.resource.data[champ].diff(resource.data[champ]).affectedKeys().hasOnly([moi()]); }
+
+    function placeCaisse(o) { let x = get(/databases/$(database)/documents/ouv/$(o)).data.aff; return x.get('m', {}).get('caisse', []).hasAny([moi()]) || x.get('a', {}).get('caisse', []).hasAny([moi()]); }
+
+    match /proprietaire/{x} { allow read: if proprio(); }
+    match /comptes/{uid} {
+      allow read: if admin() || (connecte() && request.auth.uid == uid);
+      function texte(c, n) { return request.resource.data[c] is string && request.resource.data[c].size() > 0 && request.resource.data[c].size() <= n; }
+      allow create: if proprio() || (connecte() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['email','prenom','nom','tel','statut','ben','at']) && request.resource.data.statut == 'attente' && request.resource.data.ben == '' && request.resource.data.email == request.auth.token.email && texte('prenom', 60) && texte('nom', 60) && texte('tel', 20) && request.resource.data.tel.matches('[+0-9][0-9 .()-]{8,19}'));
+      allow update: if proprio() || (admin() && change(['ben','statut']) && resource.data.ben != 'support' && request.resource.data.ben != 'support');
+      allow delete: if proprio() || (admin() && resource.data.ben != 'support');
+    }
+    match /members/{b} {
+      allow read: if membre();
+      allow create, delete: if proprio() || (admin() && b != 'support'); // le compte Support Informatique n'est modifiable que par lui
+      allow update: if proprio() || (admin() && b != 'support') || (a('tresor') && change(['agree'])) || (valide() && moi() == b && fiche().actif != false && change(['habitudes']));
+    }
+    match /prive/{b} {
+      allow read: if a('tresor') || a('planning') || (valide() && moi() == b);
+      allow create: if a('tresor') || (valide() && moi() == b && !('cotis' in request.resource.data));
+      allow update: if a('tresor') || (valide() && moi() == b && change(['tel','email','km','cv','elec']));
+      allow delete: if admin();
+    }
+    // Frais : adresse et voiture, note signée, reçu fiscal. Chacun ne lit que les siens ; la trésorerie lit tout.
+    match /fiches/{b} { allow read, create, update: if a('tresor') || (membre() && valide() && moi() == b); allow delete: if admin(); }
+    match /signatures/{b} { allow read, write: if membre() && valide() && moi() == b; }
+    match /recus/{r} { allow read: if a('tresor'); allow create: if a('tresor') && valide() && request.resource.data.par == moi() && request.resource.data.ben != moi(); allow update, delete: if false; }
+    match /settings/asso { allow read: if membre(); allow write: if a('tresor'); }
+    match /notes/{n} {
+      function sienne() { return membre() && valide() && n.matches('^[0-9]{4}-' + moi() + '$'); }
+      allow read: if a('tresor') || sienne();
+      allow create: if sienne() && request.resource.data.ben == moi() && n == request.resource.data.annee + '-' + moi() && request.resource.data.cerfa == null && request.resource.data.annules.size() == 0 && !('papier' in request.resource.data);
+      allow delete: if false;
+      // Une note signée ne bouge plus. La trésorerie peut noter une signature sur papier, faire le reçu d'une autre personne, ou tout remettre à zéro.
+      allow update: if (sienne() && resource.data.signe == '' && change(['trips', 'extra', 'note', 'signe', 'sig', 'at']))
+        || (a('tresor') && resource.data.signe == '' && resource.data.note != null && change(['signe', 'papier', 'at']))
+        || (a('tresor') && valide() && moi() != 'support' && resource.data.signe != '' && resource.data.cerfa == null && change(['cerfa', 'at']) && request.resource.data.cerfa.par == moi() && resource.data.ben != moi())
+        || (a('tresor') && change(['note', 'signe', 'sig', 'cerfa', 'annules', 'papier', 'at']) && request.resource.data.note == null && request.resource.data.signe == '' && request.resource.data.sig == null && request.resource.data.cerfa == null && request.resource.data.annules.size() >= resource.data.annules.size());
+    }
+    match /ouv/{o} {
+      allow read: if membre(); allow write: if a('planning');
+      // Caisse : trésorerie, rôle Caisse, ou personnes placées à ce poste ce jour-là.
+      function place(p) { let x = get(/databases/$(database)/documents/ouv/$(o)).data.aff; return valide() && fiche().actif != false && (x.get('m', {}).get(p, []).hasAny([moi()]) || x.get('a', {}).get(p, []).hasAny([moi()])); }
+      function vendeur() { return a('tresor') || a('caisse') || place('caisse'); }
+      match /caisses/{c} {
+        allow read: if vendeur() || place('sacs') || a('planning');
+        allow create: if (a('tresor') || a('caisse')) && request.resource.data.statut == 'ouverte' && request.resource.data.fond is int;
+        allow update: if a('tresor') || (vendeur() && resource.data.statut == 'ouverte' && change(['statut', 'compte', 'prel']) && request.resource.data.statut in ['ouverte', 'fermee'])
+          || (a('caisse') && resource.data.statut == 'ouverte' && change(['qui']) && request.resource.data.qui is list && request.resource.data.qui.size() <= 20);
+        allow delete: if a('tresor');
+      }
+      match /ventes/{v} {
+        allow read: if vendeur() || place('sacs');
+        // Une vente faite sans réseau peut arriver après la fermeture ; plus rien n'entre une fois la caisse vérifiée.
+        allow create: if vendeur() && valide() && request.resource.data.par == moi() && request.resource.data.annule == '' && request.resource.data.total is int && request.resource.data.total > 0 && request.resource.data.total < 5000000 && request.resource.data.bon is int && request.resource.data.bon >= 0 && request.resource.data.bon <= request.resource.data.total && request.resource.data.mode in ['esp', 'chq', 'cb', 'bon']
+          && get(/databases/$(database)/documents/ouv/$(o)/caisses/$(request.resource.data.caisse)).data.statut != 'verifiee';
+        allow update: if ((vendeur() || place('sacs')) && change(['remis', 'remisPar'])) || (vendeur() && valide() && change(['annule', 'annulePar']) && resource.data.annule == '' && request.resource.data.annulePar == moi() && (resource.data.par == moi() || a('tresor')) && get(/databases/$(database)/documents/ouv/$(o)/caisses/$(resource.data.caisse)).data.statut != 'verifiee');
+      }
+    }
+    // Numéro et montant des bons, sans le dossier : c'est tout ce que la caisse voit.
+    // Un bon sert en plusieurs fois. Chaque vente ajoute un seul usage et baisse le solde d'autant : il ne passe jamais sous zéro.
+    // Le montant ne revient sur le bon que si la vente est vraiment annulée. La trésorerie corrige le reste, sans toucher aux usages.
+    match /bonsCaisse/{n} {
+      function d() { return request.resource.data; }
+      function mouvement() { return d().usages.diff(resource.data.usages); }
+      function champs() { return change(['reste', 'usages', 'utilise', 'vente', 'par']); }
+      function tient() { return membre() && valide() && d().par == moi() && (a('tresor') || a('caisse') || placeCaisse(d().vente.split(' ')[0])); }
+      function juste() { return d().reste is int && d().reste >= 0 && d().usages[d().vente] is int && d().usages[d().vente] > 0 && ((d().reste == 0) == (d().utilise != '')); }
+      // Carte cadeau achetée en caisse : créée pleine avec la vente, bloquée si cette vente est annulée avant d'avoir servi.
+      function carteVendue() { return d().t == 'carte' && n.matches('carte-.*'); }
+      function annulee() { let v = d().vente.split(' '); return get(/databases/$(database)/documents/ouv/$(v[0])/ventes/$(v[1])).data.annule != ''; }
+      allow get: if membre(); allow list, delete: if a('tresor');
+      allow create: if a('tresor') || (d().keys().hasOnly(['montant', 't', 'reste', 'usages', 'utilise', 'vente', 'par', 'fin', 'date']) && d().montant is int && d().montant > 0 && tient()
+        && ((d().usages.keys().hasOnly([d().vente]) && juste() && d().reste == d().montant - d().usages[d().vente]) || (carteVendue() && d().usages.size() == 0 && d().reste == d().montant && d().utilise == '')));
+      allow update: if (a('tresor') && (d().usages == resource.data.usages || d().vente.matches('papier.*')))
+        || (champs() && mouvement().affectedKeys().size() == 1 && mouvement().addedKeys().hasAll([d().vente]) && juste() && d().reste == resource.data.reste - d().usages[d().vente] && tient())
+        || (champs() && mouvement().affectedKeys().size() == 1 && mouvement().removedKeys().hasAll([d().vente]) && d().utilise == '' && d().reste == resource.data.reste + resource.data.usages[d().vente] && tient() && annulee())
+        || (carteVendue() && change(['reste', 'utilise', 'par']) && resource.data.usages.size() == 0 && d().reste == 0 && d().utilise != '' && tient() && annulee());
+    }
+    // Registre des bons utilisés, avec les noms : écrit par la caisse, lu par la trésorerie seule.
+    match /registreBons/{b} {
+      allow read, delete: if a('tresor');
+      allow create: if a('tresor') || (membre() && valide() && request.resource.data.par == moi() && request.resource.data.m is int && request.resource.data.m > 0 && request.resource.data.annule == '' && (a('caisse') || placeCaisse(request.resource.data.ouv)));
+      allow update: if a('tresor') || (membre() && valide() && resource.data.par == moi() && resource.data.annule == '' && change(['annule']));
+    }
+    // Carnet des bénévoles : chacun lit le sien. Une personne placée à la caisse peut noter ; la trésorerie et le rôle Caisse règlent ou rayent.
+    match /carnet/{c} {
+      function tient() { return a('tresor') || a('caisse'); }
+      allow read: if tient() || (membre() && valide() && resource.data.ben == moi());
+      allow create: if membre() && valide() && request.resource.data.keys().hasOnly(['ben','r','n','brut','m','essai','date','ouv','par','at','etat','le','mode','vente','ticket','parFin']) && request.resource.data.par == moi() && request.resource.data.etat == '' && request.resource.data.vente == '' && request.resource.data.ben is string && request.resource.data.ben != ''
+        && request.resource.data.m is int && request.resource.data.m > 0 && request.resource.data.brut is int && request.resource.data.m <= request.resource.data.brut && request.resource.data.brut <= 500000 && request.resource.data.n is string && request.resource.data.n.size() <= 60 && (tient() || placeCaisse(request.resource.data.ouv));
+      // Une ligne se règle une seule fois. Réglée en caisse, elle ne revient au carnet que si le ticket est annulé.
+      function ticketAnnule() { let v = resource.data.vente.split(' '); return resource.data.vente == '' || get(/databases/$(database)/documents/ouv/$(v[0])/ventes/$(v[1])).data.annule != ''; }
+      allow update: if tient() && valide() && change(['etat','le','mode','vente','ticket','parFin','essai']) && request.resource.data.parFin == moi() && ((resource.data.etat == '' && request.resource.data.etat in ['', 'rendu', 'paye']) || (resource.data.etat != '' && request.resource.data.etat == '' && ticketAnnule()));
+      allow delete: if a('tresor');
+    }
+    match /bilans/{o} { allow read, write: if a('tresor'); }
+    match /settings/caisse { allow read: if membre(); allow write: if a('tresor'); }
+    // Réponses : chacun ne change que la sienne, et seulement avant la date limite (heure du serveur).
+    match /rep/{o} {
+      allow read: if membre();
+      allow create, delete: if a('planning');
+      allow update: if a('planning')
+        || (membre() && valide() && change(['r']) && maCle('r') && request.time.toMillis() < resource.data.cloture);
+    }
+    match /votes/{o} {
+      allow read: if membre();
+      allow create, delete: if a('bureau');
+      allow update: if a('bureau') || (membre() && valide() && change(['r']) && maCle('r') && request.time.toMillis() < resource.data.cloture);
+    }
+    match /meetings/{m} {
+      allow read: if a('bureau') || dansGroupes(resource.data.groups);
+      allow create, delete: if a('bureau');
+      allow update: if a('bureau') || (dansGroupes(resource.data.groups) && change(['rsvp']) && maCle('rsvp'));
+    }
+    match /sondages/{s} { allow read: if a('bureau') || dansGroupes(resource.data.groups); allow write: if a('bureau'); }
+    match /salons/{s} {
+      function prive() { return resource.data.kind == 'dm'; }
+      function dedans() { return (prive() && valide() && fiche().actif != false && moi() in resource.data.members) || (!prive() && (admin() || dansGroupes(resource.data.groups))); }
+      allow read: if (resource == null && membre()) || (resource.data.kind == 'dm' && valide() && fiche().actif != false && moi() in resource.data.members) || (resource.data.kind == 'role' && (admin() || dansGroupes(resource.data.groups)));
+      allow create: if (request.resource.data.kind == 'role' && admin()) || (request.resource.data.kind == 'dm' && membre() && valide() && request.resource.data.members.size() == 2 && moi() in request.resource.data.members);
+      allow delete: if admin() && !prive();
+      allow update: if (admin() && !prive()) || (dedans() && change(['lastAt','lastText','lastName','lastBy']) && request.resource.data.lastBy == moi() && (prive() || resource.data.get('lecture', false) == false || a('bureau')));
+      match /messages/{m} {
+        function salon() { return get(/databases/$(database)/documents/salons/$(s)).data; }
+        function ici() { return (salon().kind == 'dm' && valide() && fiche().actif != false && moi() in salon().members) || (salon().kind == 'role' && (admin() || dansGroupes(salon().groups))); }
+        allow read: if ici();
+        allow create: if ici() && valide() && request.resource.data.uid == moi() && request.resource.data.name == fiche().name && request.resource.data.text is string && request.resource.data.text.size() <= 4000 && (salon().kind == 'dm' || salon().get('lecture', false) == false || a('bureau'));
+        allow update: if ici() && valide() && change(['reactions']) && maCle('reactions');
+        allow delete: if ici() && ((valide() && resource.data.uid == moi()) || (salon().kind == 'role' && admin()));
+      }
+    }
+    match /chatReads/{b} { allow read, write: if valide() && moi() == b; }
+    match /ics/{t} { allow read, write: if a('ics'); }
+    // Aides ICS. Le compte Support Informatique n'y a pas accès. Foyer, ressources et charges : Présidence et rôle « Dossiers ICS » seulement.
+    function icsPlein() { return valide() && moi() != 'support' && fiche().actif != false && groupes().hasAny(['admin', 'dossiers']); }
+    function icsCompta() { return valide() && moi() != 'support' && fiche().actif != false && groupes().hasAny(['admin', 'dossiers', 'tresor']); }
+    match /icsFoyers/{f} { allow read, write: if icsPlein(); }
+    match /icsDossiers/{x} { allow read, write: if icsPlein(); }
+    match /icsAides/{x} { allow read: if icsCompta(); allow create, delete: if icsPlein(); allow update: if icsPlein() || (icsCompta() && change(['bons'])); }
+    // Un versement ne se modifie pas : on signe son reçu une fois, ou on l'annule.
+    match /icsVersements/{v} {
+      allow read: if icsCompta(); allow delete: if false;
+      allow create: if icsCompta() && request.resource.data.par == moi() && request.resource.data.m is int && request.resource.data.m > 0 && request.resource.data.mode in ['esp', 'chq', 'vir'] && request.resource.data.annule == '' && request.resource.data.sig == null;
+      allow update: if icsCompta() && resource.data.annule == '' && ((resource.data.sig == null && request.resource.data.sig != null && change(['sig'])) || (change(['annule', 'annulePar']) && request.resource.data.annule != '' && request.resource.data.annulePar == moi()));
+    }
+    match /icsCaisse/{x} {
+      allow read: if icsCompta(); allow delete: if false;
+      allow create: if icsCompta() && request.resource.data.par == moi() && request.resource.data.m is int && request.resource.data.m != 0 && (request.resource.data.m > 0 || request.resource.data.src == 'ecart') && request.resource.data.annule == '';
+      allow update: if icsCompta() && resource.data.annule == '' && change(['annule', 'annulePar']) && request.resource.data.annule != '' && request.resource.data.annulePar == moi();
+    }
+    match /bons/{b} { allow read, write: if a('tresor');
+      // Nom sur une carte cadeau vendue : la caisse le dépose avec la vente, sans pouvoir le relire ni le changer.
+      function n() { return request.resource.data; }
+      function solde() { return get(/databases/$(database)/documents/bonsCaisse/$(b)).data; }
+      allow create: if membre() && valide() && b == 'carte-' + n().num && n().keys().hasOnly(['num','montant','date','fin','utilise','ref','t']) && n().t == 'carte' && n().utilise == '' && n().ref is string && n().ref.size() > 0 && n().ref.size() <= 80
+        && solde().par == moi() && solde().t == 'carte' && solde().usages.size() == 0 && solde().fin == n().fin && math.abs(n().montant * 100 - solde().montant) < 1 && (a('caisse') || placeCaisse(solde().vente.split(' ')[0])); }
+    match /pub/{p} { allow read, write: if a('com'); }
+    // Tickets à envoyer par mail : la caisse dépose l'adresse, personne ne la relit dans l'appli, l'envoi automatique l'efface.
+    match /ticketsMail/{v} { allow read: if false; allow delete: if a('tresor');
+      allow create, update: if membre() && valide() && request.resource.data.keys().hasOnly(['mail','ouv','vente','par','at']) && request.resource.data.vente == v && request.resource.data.par == moi() && request.resource.data.at is string
+        && request.resource.data.mail is string && request.resource.data.mail.size() <= 120 && request.resource.data.mail.matches('[^@ ,;<>]+@[^@ ,;<>]+[.][^@ ,;<>]+') && (a('caisse') || placeCaisse(request.resource.data.ouv)); }
+    match /settings/app { allow read: if membre(); allow write: if admin(); }
+    match /settings/etat { allow read: if a('planning'); }
+    match /pushTokens/{t} { allow create, update: if connecte() && request.resource.data.uid == request.auth.uid && request.resource.data.keys().hasOnly(['uid','at']); allow delete: if connecte() && resource.data.uid == request.auth.uid; }
+  }
+}

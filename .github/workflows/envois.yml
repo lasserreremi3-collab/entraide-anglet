@@ -1,0 +1,27 @@
+name: Notifications et relances
+on:
+  schedule:
+    - cron: "4-59/10 6-19 * * *" # heure universelle ; le script s'arrête lui-même avant 8 h et après 21 h à Paris
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: envois, cancel-in-progress: false }
+jobs:
+  envoyer:
+    if: ${{ vars.FIREBASE_CONFIG != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: node envoi/lancer.mjs
+        env: { COMPTE_SERVICE: "${{ secrets.COMPTE_SERVICE }}", PROPRIETAIRE: "${{ secrets.PROPRIETAIRE }}", MAIL_ADRESSE: "${{ secrets.MAIL_ADRESSE }}", MAIL_CODE: "${{ secrets.MAIL_CODE }}", MAIL_SERVEUR: "${{ secrets.MAIL_SERVEUR }}" }
+      - name: Rester actif (GitHub coupe les tâches planifiées après 60 jours sans modification du dépôt)
+        if: always()
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 3000000 ]; then
+            date -u +%F > .github/dernier-signe
+            git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/dernier-signe && git commit -m "Signe de vie mensuel" && git push
+          fi

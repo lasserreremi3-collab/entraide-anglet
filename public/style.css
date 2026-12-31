@@ -207,3 +207,4 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{background:#ffffffd
 .lettre{line-height:1.45;padding:clamp(14px,4vw,34px);border-radius:14px;border:1px solid var(--trait);margin-top:14px;font-size:1rem}.lettre .entete{margin-bottom:.8em}.lettre p{margin:.75em 0}.lettre .droite{text-align:right}.lettre .odj{padding-left:1em}.lettre .odj p{margin:.25em 0}.lettre .odj p:first-child{padding-left:0;margin-left:-1em}.lettre .coupon{border:1.5px dashed #6b6690;padding:.4em 1em;margin-top:1.4em}.lettre .coupon p{margin:.5em 0}
 /* Tirage au sort : un cadre par gagnant */
 .gagnant{display:grid;gap:12px 14px;border:1px solid var(--trait);border-radius:20px;background:rgba(255,255,255,.6);padding:14px 16px 16px;margin:0 0 14px}.gagnant>b{color:var(--fr2)}@media(min-width:861px){.gagnant{grid-template-columns:2fr 1fr 1.4fr;align-items:end}.gagnant>b{grid-column:1/-1}}
+.bon b.nomb{font-size:1rem}

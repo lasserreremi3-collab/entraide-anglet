@@ -14,7 +14,7 @@ service cloud.firestore {
     function admin() { return a('admin'); }
     function membre() { return proprio() || (valide() && fiche().actif != false); }
     // Groupes écrits un par un : c'est la forme que Firestore sait vérifier sur une liste.
-    function dansGroupes(l) { return valide() && fiche().actif != false && (('benevoles' in l && 'benevoles' in groupes()) || ('bureau' in l && 'bureau' in groupes()) || ('ca' in l && 'ca' in groupes()) || ('ics' in l && 'ics' in groupes()) || ('noel' in l && 'noel' in groupes())); }
+    function dansGroupes(l) { return valide() && fiche().actif != false && (('benevoles' in l && 'benevoles' in groupes()) || ('bureau' in l && 'bureau' in groupes()) || ('ca' in l && 'ca' in groupes()) || ('ics' in l && 'ics' in groupes()) || ('noel' in l && 'noel' in groupes()) || ('tresor' in l && 'tresor' in groupes()) || ('dossiers' in l && 'dossiers' in groupes())); }
     function change(l) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(l); }
     function maCle(champ) { return request.resource.data[champ].diff(resource.data[champ]).affectedKeys().hasOnly([moi()]); }
 
@@ -64,14 +64,19 @@ service cloud.firestore {
         allow read: if vendeur() || place('sacs') || a('planning');
         allow create: if (a('tresor') || a('caisse')) && request.resource.data.statut == 'ouverte' && request.resource.data.fond is int;
         allow update: if a('tresor') || (vendeur() && resource.data.statut == 'ouverte' && change(['statut', 'compte', 'prel']) && request.resource.data.statut in ['ouverte', 'fermee'])
-          || (a('caisse') && resource.data.statut == 'ouverte' && change(['qui']) && request.resource.data.qui is list && request.resource.data.qui.size() <= 20);
+          || (a('caisse') && resource.data.statut == 'ouverte' && change(['qui', 'nom']) && request.resource.data.get('qui', []) is list && request.resource.data.get('qui', []).size() <= 20 && request.resource.data.get('nom', '') is string && request.resource.data.get('nom', '').size() <= 30);
         allow delete: if a('tresor');
       }
       match /ventes/{v} {
         allow read: if vendeur() || place('sacs');
         // Une vente faite sans réseau peut arriver après la fermeture ; plus rien n'entre une fois la caisse vérifiée.
-        allow create: if vendeur() && valide() && request.resource.data.par == moi() && request.resource.data.annule == '' && request.resource.data.total is int && request.resource.data.total > 0 && request.resource.data.total < 5000000 && request.resource.data.bon is int && request.resource.data.bon >= 0 && request.resource.data.bon <= request.resource.data.total && request.resource.data.mode in ['esp', 'chq', 'cb', 'bon']
-          && get(/databases/$(database)/documents/ouv/$(o)/caisses/$(request.resource.data.caisse)).data.statut != 'verifiee';
+        function n() { return request.resource.data; }
+        // Deux moyens de paiement : « m2 » est la part du second, toujours plus petite que la somme encaissée.
+        function mixte() { return n().m2 is int && n().m2 > 0 && n().m2 < n().total - n().bon && n().mode + n().mode2 in ['espchq', 'espcb', 'chqesp', 'chqcb', 'cbesp', 'cbchq']; }
+        function paye() { return n().total is int && n().total > 0 && n().total < 5000000 && n().bon is int && n().bon >= 0 && n().bon <= n().total && (n().keys().hasAny(['m2', 'mode2']) ? mixte() : n().mode in ['esp', 'chq', 'cb', 'bon']); }
+        // Une seule lecture de la fiche : Firestore limite le nombre de calculs par demande.
+        function encaisse() { let c = compte(); let f = get(/databases/$(database)/documents/members/$(n().par)).data; return connecte() && c.statut == 'ok' && c.ben == n().par && f.actif != false && (f.groups.hasAny(['admin', 'tresor', 'caisse']) || place('caisse')); }
+        allow create: if paye() && n().annule == '' && encaisse() && get(/databases/$(database)/documents/ouv/$(o)/caisses/$(n().caisse)).data.statut != 'verifiee';
         allow update: if ((vendeur() || place('sacs')) && change(['remis', 'remisPar'])) || (vendeur() && valide() && change(['annule', 'annulePar']) && resource.data.annule == '' && request.resource.data.annulePar == moi() && (resource.data.par == moi() || a('tresor')) && get(/databases/$(database)/documents/ouv/$(o)/caisses/$(resource.data.caisse)).data.statut != 'verifiee');
       }
     }
@@ -88,11 +93,13 @@ service cloud.firestore {
       function carteVendue() { return d().t == 'carte' && n.matches('carte-.*'); }
       function annulee() { let v = d().vente.split(' '); return get(/databases/$(database)/documents/ouv/$(v[0])/ventes/$(v[1])).data.annule != ''; }
       allow get: if membre(); allow list, delete: if a('tresor');
-      allow create: if a('tresor') || (d().keys().hasOnly(['montant', 't', 'reste', 'usages', 'utilise', 'vente', 'par', 'fin', 'date']) && d().montant is int && d().montant > 0 && tient()
+      // Bon donné à un bénéficiaire le jour où il est reçu : créé plein, ou retiré tant qu'il n'a pas servi.
+      allow create: if a('tresor') || (d().t == 'benef' && d().usages.size() == 0 && d().utilise == '' && n.matches('benef-.*') && d().montant is int && d().montant > 0 && d().montant <= 500000 && d().reste == d().montant && icsPlein() && d().par == moi()) || (d().keys().hasOnly(['montant', 't', 'reste', 'usages', 'utilise', 'vente', 'par', 'fin', 'date']) && d().montant is int && d().montant > 0 && tient()
         && ((d().usages.keys().hasOnly([d().vente]) && juste() && d().reste == d().montant - d().usages[d().vente]) || (carteVendue() && d().usages.size() == 0 && d().reste == d().montant && d().utilise == '')));
       allow update: if (a('tresor') && (d().usages == resource.data.usages || d().vente.matches('papier.*')))
         || (champs() && mouvement().affectedKeys().size() == 1 && mouvement().addedKeys().hasAll([d().vente]) && juste() && d().reste == resource.data.reste - d().usages[d().vente] && tient())
         || (champs() && mouvement().affectedKeys().size() == 1 && mouvement().removedKeys().hasAll([d().vente]) && d().utilise == '' && d().reste == resource.data.reste + resource.data.usages[d().vente] && tient() && annulee())
+        || (resource.data.t == 'benef' && resource.data.usages.size() == 0 && d().reste == 0 && d().utilise != '' && change(['reste', 'utilise', 'par']) && icsPlein() && d().par == moi())
         || (carteVendue() && change(['reste', 'utilise', 'par']) && resource.data.usages.size() == 0 && d().reste == 0 && d().utilise != '' && tient() && annulee());
     }
     // Registre des bons utilisés, avec les noms : écrit par la caisse, lu par la trésorerie seule.
@@ -150,7 +157,7 @@ service cloud.firestore {
     }
     match /chatReads/{b} { allow read, write: if valide() && moi() == b; }
     match /ics/{t} { allow read, write: if a('ics'); }
-    // Aides ICS. Le compte Support Informatique n'y a pas accès. Foyer, ressources et charges : Présidence et rôle « Dossiers ICS » seulement.
+    // Aides ICS. Le compte Support Informatique n'y a pas accès. Foyer, ressources et charges : Présidence et rôle « Accueil des bénéficiaires » (dossiers) seulement.
     function icsPlein() { return valide() && moi() != 'support' && fiche().actif != false && groupes().hasAny(['admin', 'dossiers']); }
     function icsCompta() { return valide() && moi() != 'support' && fiche().actif != false && groupes().hasAny(['admin', 'dossiers', 'tresor']); }
     match /icsFoyers/{f} { allow read, write: if icsPlein(); }
@@ -159,7 +166,10 @@ service cloud.firestore {
     // Un versement ne se modifie pas : on signe son reçu une fois, ou on l'annule.
     match /icsVersements/{v} {
       allow read: if icsCompta(); allow delete: if false;
-      allow create: if icsCompta() && request.resource.data.par == moi() && request.resource.data.m is int && request.resource.data.m > 0 && request.resource.data.mode in ['esp', 'chq', 'vir'] && request.resource.data.annule == '' && request.resource.data.sig == null;
+      function v() { return request.resource.data; }
+      // L'aide exceptionnelle (« exc », comprise dans « m ») et le bon se décident à l'accueil : la trésorerie seule ne verse que l'aide de la commission.
+      allow create: if icsCompta() && v().par == moi() && v().m is int && v().annule == '' && v().sig == null && ((v().m > 0 && v().mode in ['esp', 'chq', 'vir']) || (v().m == 0 && v().mode == 'bon' && 'bon' in v()))
+        && ((!('exc' in v()) && !('bon' in v())) || (icsPlein() && v().get('exc', 0) is int && v().get('exc', 0) >= 0 && v().get('exc', 0) <= v().m));
       allow update: if icsCompta() && resource.data.annule == '' && ((resource.data.sig == null && request.resource.data.sig != null && change(['sig'])) || (change(['annule', 'annulePar']) && request.resource.data.annule != '' && request.resource.data.annulePar == moi()));
     }
     match /icsCaisse/{x} {
@@ -168,6 +178,8 @@ service cloud.firestore {
       allow update: if icsCompta() && resource.data.annule == '' && change(['annule', 'annulePar']) && request.resource.data.annule != '' && request.resource.data.annulePar == moi();
     }
     match /bons/{b} { allow read, write: if a('tresor');
+      allow get: if icsPlein() && (resource == null || resource.data.t == 'benef');
+      allow create: if n().t == 'benef' && n().utilise == '' && n().num is string && n().montant > 0 && icsPlein();
       // Nom sur une carte cadeau vendue : la caisse le dépose avec la vente, sans pouvoir le relire ni le changer.
       function n() { return request.resource.data; }
       function solde() { return get(/databases/$(database)/documents/bonsCaisse/$(b)).data; }

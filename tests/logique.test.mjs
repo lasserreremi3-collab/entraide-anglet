@@ -8,7 +8,7 @@ test("calendrier : totaux écrits au bas du calendrier photo", () => {
 });
 test("calendrier : jours de la semaine", () => { for (const o of C) { const j = L.jour(o.date).getDay();
   if (o.type === "S") assert.equal(j, 6, o.id); if (o.type === "B" || o.type === "P") assert.ok([2, 4].includes(j), o.id); if (o.type === "X") assert.ok([2, 4].includes(j) || o.date === "2027-12-10", o.id); } });
-test("grande vente : 37 personnes et le bureau", () => assert.equal(Object.values(L.BESOINS.S).reduce((a, b) => a + b), 38));
+test("déballage week-end : 37 personnes et le secrétariat", () => assert.equal(Object.values(L.BESOINS.S).reduce((a, b) => a + b), 38));
 test("affectation optimale, sans doublon, selon les capacités", () => {
   const membres = [{ id: "a", postes: ["caisse", "livres"] }, { id: "b", postes: ["caisse"] }, { id: "c", postes: [] }, { id: "d", postes: ["bijoux"] }];
   const t = L.affecter({ besoins: { caisse: 1, livres: 1, bijoux: 1, deco: 1 }, dispo: ["a", "b", "c", "d"], membres });
@@ -58,7 +58,7 @@ test("remise des bénévoles : réglée par catégorie, jamais sur les lots ni d
 test("tarifs : lots, grilles et prix des bénévoles", () => {
   const T = Object.fromEntries(L.TARIFS.map(x => [x.id, x])); assert.equal(L.prixTarif(T.vet, "X", 0, 5), 1400); assert.equal(L.prixTarif(T.vet, "X", 0, 6), 1700); assert.equal(L.prixTarif(T.vet, "X", 0, 15), 3800); assert.equal(L.prixTarif(T.vet, "S", 0, 5), 700); assert.equal(L.prixTarif(T.livre, "X", 0, 10), 600);
   for (const x of L.TARIFS) for (const g of ["X", "S", "G"]) for (const pub of [0, 1]) if (x.p[g][pub]) for (const q of [1, 5, 10]) assert.ok(L.prixTarif(x, g, pub, q, true) <= L.prixTarif(x, g, pub, q), x.id + g + pub + q);
-  assert.equal(L.grilleDe({}, { id: "a", type: "S" }), "S"); assert.equal(L.grilleDe({}, { id: "a", type: "X" }), "X"); assert.equal(L.grilleDe({ grilles: { a: "G" } }, { id: "a", type: "S" }), "G"); assert.equal(L.tarifsDe({ tarifs: JSON.stringify([T.vet]) }).length, 1); assert.equal(L.tarifsDe({ tarifs: "x{" }), L.TARIFS);
+  assert.equal(L.grilleDe({}, { id: "a", type: "S" }), "S"); assert.equal(L.grilleDe({}, { id: "a", type: "X" }), "X"); assert.equal(L.grilleDe({ grilles: { a: "G" } }, { id: "a", type: "S" }), "G"); assert.equal(L.tarifsDe({ tarifs: JSON.stringify([T.vet]) }).length, L.TARIFS.length); assert.equal(L.tarifsDe({ tarifs: "x{" }), L.TARIFS);
 });
 test("date limite des bons : mois d'ouverture seulement", () => {
   assert.equal(L.finBon("2027-01-20", {}), "2027-09-20"); assert.equal(L.finBon("2027-05-12", {}), "2028-03-22"); assert.equal(L.finBon("2027-01-20", { validite: 0 }), ""); assert.equal(L.finBon("2027-01-20", { validite: 6, fermetures: [] }).slice(0, 7), "2027-07"); assert.equal(L.finBon("2027-05-12", { fermetures: [{ a: "07-01", b: "08-31" }, { a: "11-08", b: "01-15" }] }), "2028-03-22");
@@ -91,3 +91,17 @@ test("habitudes : « je ne viens jamais »", () => {
   assert.equal(L.present(L.reponse(mar, {}, a)), false); assert.ok(L.present(L.reponse(mar, { m: { r: { a: { m: "m", a: "" } } } }, a)));
   assert.deepEqual(L.relancesDuJour({ ouv: [mar], rep: {}, membres: [a, b], auj, now: L.jour(auj).getTime() }).map(x => x.m.id), ["b"]);
 });
+test("réponses de l'association du 02/01/2027", async () => {
+  assert.deepEqual(L.BESOINS.B, { accueil: 1, tri: 2, boutique: 1, linge: 1, jouets: 1, bijoux: 1, livres: 1, deco: 1, chauss2: 1, benef: 1 }); assert.equal(Object.values(L.BESOINS.B).reduce((a, b) => a + b), 11); assert.ok(Object.values(L.BESOINS).every(b => Object.keys(b).every(k => L.POSTE[k])));
+  assert.deepEqual(L.besoinsRegles({ X: { caisse: 1 }, B: { bureau: 1, accueil: 2, tri: 4, boutique: 2, deco: 2, livres: 1, chauss2: 1, bijoux: 1, jouets: 1, linge: 1 } }).B, L.BESOINS.B); assert.deepEqual(L.besoinsRegles({ B: { tri: 9 } }).B, { tri: 9 }); assert.deepEqual(L.besoinsRegles({ X: { caisse: 1 } }).X, { caisse: 1 }); assert.deepEqual(L.besoinsRegles(undefined), L.BESOINS);
+  const T = Object.fromEntries(L.TARIFS.map(x => [x.id, x])); assert.equal(L.prixTarif(T.vet, "G", 0, 10, true), 1000); assert.equal(L.prixTarif(T.vet, "G", 1, 10, true), 500); assert.equal(L.prixTarif(T.foulard, "X", 0, 1, true), 50);
+  const vieux = { tarifs: JSON.stringify([{ ...T.vet, bl: { X: [], S: [], G: [[10, 700]] } }]) }; assert.equal(L.prixTarif(L.tarifsDe(vieux)[0], "G", 0, 10, true), 1000); assert.equal(L.tarifsDe(vieux).length, L.TARIFS.length);
+});
+test("linge de maison", () => { const l = L.TARIFS.filter(x => x.r === "linge"), net = (id, q) => L.remiser(L.tarifer([{ tf: "l-" + id, pub: 0, q, r: "linge", m: 0 }], {}, "X", true), {})[0].m; assert.equal(l.length, 35); assert.ok(l.every(x => x.lib || ["X", "S", "G"].every(g => x.p[g][0] === x.p.X[0] && x.p[g][0] > 0)));
+  assert.equal(net("torchon", 2), 160); assert.equal(net("gant", 3), 150); assert.equal(net("mouchoir", 4), 40); assert.ok(L.auTarif(l.find(x => x.id === "l-nappe"), "S")); });
+test("paiement en deux moyens", async () => { const { ticket } = await import("../envoi/tickets.mjs"), v = { ticket: "1-1", at: "2027-01-16T10:00:00Z", total: 3000, bon: 500, bons: [{ t: "benef", u: 500 }], mode: "chq", mode2: "esp", m2: 1000, lignes: [{ r: "livres", m: 3000 }] };
+  const t = L.totaux([v]); assert.deepEqual([t.modes.esp, t.modes.chq, t.modes.cb, t.modes.bon, t.nbChq, t.total], [1000, 1500, 0, 500, 1, 3000]); const x = ticket(v, { nom: "E" }).text; assert.match(x, /Chèque : 15,00/); assert.match(x, /Espèces : 10,00/); });
+test("reçu d'une aide ICS", () => { const d = { nom: "X", m: 15000, mode: "esp", num: "", date: "2027-01-20", ics: "2027-01-06" }, tout = o => { const t = L.texteRecu({ ...d, ...o }); return [t.avant, ...t.plus].join(" "); };
+  assert.match(tout({}), /délibération I\.C\.S du 06\/01\/2027, il est remis le 20\/01\/2027, en espèces/); assert.match(tout({ exc: 5000, bon: { num: "12345", m: 3000, fin: "2027-09-20" } }), /Dont 50,00.*Et un bon cadeau n° 12345.*20\/09\/2027/); assert.match(tout({ sans: true, exc: 15000 }), /sans passage en commission.*À titre d'aide exceptionnelle de l'association\.$/); assert.match(tout({ m: 0, mode: "bon", bon: { num: "1", m: 1000 } }), /remis le 20\/01\/2027 : Un bon/); });
+test("rappels de publicité", () => { const o = [{ id: "s", type: "S", date: "2027-02-06" }, { id: "n", type: "N", date: "2027-12-04" }, { id: "n2", type: "N", date: "2027-12-11" }], f = [{ id: "s", rappel_tvpi: "2027-01-10", rappel_mairie: "2027-01-05", mairie: "2027-01-04", rappel_urban: "2027-02-01" }, { id: "noel-2027-12", rappel_tvpi: "2027-12-06" }], k = (...a) => L.rappelsPub(f, a[0], o, a[1]).map(x => x.cle + x.k);
+  assert.deepEqual(k("2027-01-10"), ["stvpi"]); assert.deepEqual(k("2027-01-10", "2027-01-10"), []); assert.deepEqual(k("2027-02-07"), []); assert.deepEqual(k("2027-12-07"), ["noel-2027-12tvpi"]); });

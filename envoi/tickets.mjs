@@ -5,7 +5,7 @@ const net = s => String(s ?? "").replace(/[\r\n]+/g, " ");
 export function ticket(v, asso, rc) {
   const quand = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "long", timeStyle: "short" }).format(new Date(v.at)), du = v.total - (v.bon || 0);
   const lignes = v.lignes.map(l => [l.n || L.rayon(rc, l.r).nom, L.eur(l.m)]);
-  const paie = [...(v.remise ? [["Remise bénévole déjà déduite", L.eur(v.remise)]] : []), ...(v.bons || []).flatMap(b => [["Bon cadeau", L.eur(b.u)], ...(b.reste && b.num ? [[`Solde du bon n° ${b.num}`, L.eur(b.reste)]] : [])]), ...(du ? [[L.MODES[v.mode] || "Réglé", L.eur(du)]] : [])];
+  const paie = [...(v.remise ? [["Remise bénévole déjà déduite", L.eur(v.remise)]] : []), ...(v.bons || []).flatMap(b => [["Bon cadeau", L.eur(b.u)], ...(b.reste && b.num ? [[`Solde du bon n° ${b.num}`, L.eur(b.reste)]] : [])]), ...(du ? [[L.MODES[v.mode] || "Réglé", L.eur(du - (v.m2 || 0))]] : []), ...(v.m2 ? [[L.MODES[v.mode2] || "Réglé", L.eur(v.m2)]] : [])];
   const nom = net([asso.nom, asso.ville].filter(Boolean).join(" ")), pied = "Merci pour votre achat, il finance l'aide aux personnes en difficulté. Votre adresse sert seulement à envoyer ce ticket.";
   const rang = ([a, b], s = "") => `<tr><td style="padding:7px 0;border-bottom:1px solid #e7e3f3;${s}">${h(a)}</td><td style="padding:7px 0;border-bottom:1px solid #e7e3f3;text-align:right;white-space:nowrap;${s}">${h(b)}</td></tr>`;
   return { subject: `Votre ticket de caisse ${v.ticket}, ${nom}`, text: [nom, `Ticket ${v.ticket}, ${quand}`, "", ...lignes.map(l => l.join(" : ")), "", "Total : " + L.eur(v.total), ...paie.map(l => l.join(" : ")), "", pied].join("\n"),
